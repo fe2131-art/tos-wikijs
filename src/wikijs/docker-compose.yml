@@ -1,0 +1,131 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Wiki.js image (requarks/wiki
+    # on Docker Hub, the project's own image),
+    # version-pinned to the 2.5.317 tag for
+    # amd64 and arm64 (verified from the
+    # registry index), not latest. Wiki.js is
+    # a wiki / knowledge-base server: pages,
+    # editor, search and admin are all served
+    # from this one HTTP port in a single
+    # container. This is the 2.5 line
+    # (AGPL-3.0); the 3.x line needs an
+    # external PostgreSQL and a much larger
+    # image, so it cannot be a single-
+    # container package. No external database
+    # is used here: the embedded SQLite
+    # database lives in the TOS data folder
+    # (verified live). Upstream states SQLite
+    # is not recommended for production and
+    # is only provided for low-end systems
+    # and development, and that it will not
+    # be supported in 3.x; this package is
+    # therefore for a small personal or
+    # small-team wiki, not a large or
+    # heavily concurrent one (see the .lang,
+    # disclosed in all 26 languages).
+    image: requarks/wiki:2.5.317
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder is Wiki.js's data
+    # path (/wiki/data): it holds the SQLite
+    # database (database.sqlite: pages,
+    # users, settings and password hashes),
+    # uploaded assets (content/), cache and
+    # uploads. An empty folder is safe:
+    # first start creates the database and
+    # shows the setup wizard (verified
+    # live). Keep the folder private.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/wiki/data
+    # HTTP port only (3000 inside the
+    # container, Wiki.js's own port): wiki
+    # pages, editor, search, login and admin
+    # are served from this one port. The
+    # image also exposes 3443 for its
+    # optional built-in TLS, which is not
+    # used here and not published.
+    ports:
+      - "18221:3000"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      # The image's baked config.yml reads
+      # these variables. DB_TYPE=sqlite with
+      # DB_FILEPATH inside the data folder is
+      # the whole database configuration; the
+      # host/port/user/name values are inert
+      # placeholders the config template
+      # requires, and DB_PASS is deliberately
+      # empty -- no credential is packaged and
+      # no fixed secret exists. SSL_ACTIVE and
+      # HA_ACTIVE stay off (plain HTTP, single
+      # instance), so the Let's Encrypt fields
+      # are empty too.
+      - DB_TYPE=sqlite
+      - DB_HOST=localhost
+      - DB_PORT=5432
+      - DB_USER=wiki
+      - DB_PASS=
+      - DB_NAME=wiki
+      - DB_FILEPATH=/wiki/data/database.sqlite
+      - DB_SSL=false
+      - SSL_ACTIVE=false
+      - LETSENCRYPT_DOMAIN=
+      - LETSENCRYPT_EMAIL=
+      - HA_ACTIVE=false
+    # user: "0:0" is DELIBERATE, same shape as
+    # GoatCounter / Centrifugo. The image
+    # runs as the node user by design and has
+    # no setup step that chowns the data
+    # folder. A TOS data folder created
+    # root-owned would therefore make the
+    # SQLite database and uploads unwritable
+    # and the container would fail on first
+    # boot. Running as root only affects file
+    # ownership inside the mounted data
+    # folder.
+    user: "0:0"
+    # No command override: the image
+    # entrypoint and "node server" command
+    # run as shipped. On first start the
+    # setup wizard asks you to create the
+    # admin account (email + password) and
+    # set the site URL; do it immediately
+    # after installing -- until then, anyone
+    # who can reach the port could claim the
+    # instance (see the .lang). Set the site
+    # URL to this app's address,
+    # http://<NAS address>:18221. The wizard
+    # also offers a telemetry toggle, which
+    # you can leave off; Wiki.js may still
+    # contact graph.requarks.io to sync
+    # locales and check for updates (see the
+    # .lang). The session secret is generated
+    # random by Wiki.js itself during setup
+    # and stored in the database. By default
+    # guests can read published pages; the
+    # admin can restrict that in the settings
+    # (see the .lang). Everything runs over
+    # plain HTTP without encryption --
+    # trusted LAN only, never expose it to
+    # the internet (see the .lang).
+    healthcheck:
+      # /healthz probe with wget (present in
+      # the image): it answers {"ok":true}
+      # once the server is up. Proxy variables
+      # are unset first so the probe always
+      # goes directly to loopback. Verified
+      # live: exit 0 against the running
+      # server, exit 1 against a wrong port.
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; wget -q -O /dev/null http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18221
+    protocol: http
