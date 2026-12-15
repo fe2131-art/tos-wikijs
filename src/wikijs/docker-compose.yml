@@ -75,18 +75,14 @@ services:
       - LETSENCRYPT_DOMAIN=
       - LETSENCRYPT_EMAIL=
       - HA_ACTIVE=false
-    # user: "0:0" is DELIBERATE, same shape as
-    # GoatCounter / Centrifugo. The image
-    # runs as the node user by design and has
-    # no setup step that chowns the data
-    # folder. A TOS data folder created
-    # root-owned would therefore make the
-    # SQLite database and uploads unwritable
-    # and the container would fail on first
-    # boot. Running as root only affects file
-    # ownership inside the mounted data
-    # folder.
-    user: "0:0"
+    # V1 fix 2026-12-14: the image runs as the node
+    # user by design (config.User "node", verified
+    # from the registry config blob) and has no setup
+    # step that chowns the data folder. The TOS
+    # installer chowns the data folder to this user,
+    # so the SQLite database and uploads stay writable
+    # without root.
+    user: "node"
     # No command override: the image
     # entrypoint and "node server" command
     # run as shipped. On first start the
